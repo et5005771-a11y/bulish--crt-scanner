@@ -1,0 +1,60 @@
+
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bullish CRT Scanner</title>
+<style>
+body{background:#0b1220;color:white;font-family:Arial;padding:16px}
+h2{color:#35d39a}
+button{background:#35d39a;padding:14px;border:0;border-radius:9px;font-weight:bold}
+.card{background:#172438;padding:14px;margin:12px 0;border-radius:10px}
+small{color:#9fb0c5}
+</style>
+</head>
+<body>
+<h2>📈 Bullish CRT Scanner</h2>
+<p>Binance Spot | 50 USDT Coins | Daily</p>
+<button onclick="scan()">SCAN 50 COINS</button>
+<div class="card" id="status">Ready to scan</div>
+<div id="results"></div>
+<script>
+async function scan(){
+ const status=document.getElementById('status');
+ const results=document.getElementById('results');
+ status.innerText='Scanning Binance...';
+ results.innerHTML='';
+ try{
+ const info=await fetch('https://api.binance.com/api/v3/exchangeInfo').then(r=>r.json());
+ const allowed=new Set(info.symbols.filter(s=>s.status==='TRADING'&&s.isSpotTradingAllowed&&s.quoteAsset==='USDT').map(s=>s.symbol));
+ const tickers=await fetch('https://api.binance.com/api/v3/ticker/24hr').then(r=>r.json());
+ const coins=tickers.filter(t=>allowed.has(t.symbol)).sort((a,b)=>b.quoteVolume-a.quoteVolume).slice(0,50);
+ let count=0,found=0;
+ for(let i=0;i<coins.length;i+=5){
+  const batch=coins.slice(i,i+5);
+  await Promise.all(batch.map(async coin=>{
+   try{
+    const k=await fetch(`https://api.binance.com/api/v3/klines?symbol=${coin.symbol}&interval=1d&limit=6`).then(r=>r.json());
+    const prev=k[k.length-4],sweep=k[k.length-3],confirm=k[k.length-2];
+    const low=+sweep[3],high=+sweep[2],prevLow=+prev[3];
+    const price=+coin.lastPrice;
+    if(low<prevLow&&+sweep[4]>prevLow&&+confirm[4]>high&&price>low){
+     const risk=price-low;
+     found++;
+     results.innerHTML+=`<div class="card"><h3>🟢 ${coin.symbol}</h3>
+     <p>Entry: ${price}</p><p>SL: ${low}</p>
+     <p>TP (2R): ${(price+2*risk).toFixed(8)}</p>
+     <small> Bullish CRT candidate</small></div>`;
+    }
+   }catch(e){}
+   count++;
+   status.innerText=`Scanned ${count}/50 | Signals: ${found}`;
+  }));
+ }
+ status.innerText=`Finished: ${count} coins | ${found} Bullish setups`;
+ }catch(e){status.innerText='Error: '+e.message;}
+}
+</script>
+</body>
+</html>
